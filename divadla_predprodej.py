@@ -870,6 +870,7 @@ a.detail .ext {{ font-size:12px; margin-left:3px; color:var(--muted); text-decor
 button, a.button {{ background:var(--accent); color:#fff; border:0; border-radius:8px; padding:7px 14px; font-weight:600; cursor:pointer }}
 a.button {{ display:inline-block; text-decoration:none }} a.button:hover {{ color:#fff }}
 .note {{ font-size:13px; color:var(--muted); margin-top:16px }}
+.inapp {{ font-size:13px; margin-top:12px; padding:8px 12px; border:1px solid var(--line); border-radius:8px }}
 .free {{ display:inline-block; min-width:2.6em; text-align:center; font-weight:700; padding:2px 8px; border-radius:6px }}
 .free.ok {{ color:var(--ok); background:var(--ok-bg) }} .free.low {{ color:var(--low); background:var(--low-bg) }}
 .free.zero {{ color:var(--zero); background:var(--zero-bg) }}
@@ -904,6 +905,8 @@ details .cats {{ margin-top:4px; font-size:13px; line-height:1.5 }}
 </style></head><body><main>
 <div class="top"><h1>Divadla – sály a volná místa</h1><button id="theme" onclick="cycleTheme()"></button></div>
 <div class="muted">Seznam a volná místa k {generated}{stale_note} · neoficiální rozcestník, nákup probíhá přímo na webu {links}</div>
+<div class="inapp" id="inapp" hidden>Stránka je otevřená v aplikaci (Messenger/Facebook). „Vstupenky“ otevřou prodej v téže záložce
+a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí ukázat. Spolehlivější je otevřít stránku v prohlížeči (menu ⋯ → Otevřít v prohlížeči).</div>
 <div class="bar">
   <div class="tabs" id="months">{"".join(month_button(m) for m in months)}<button data-month="all">Vše</button></div>
   <div class="selects">
@@ -930,12 +933,16 @@ Ceny jsou základní ceny cenových kategorií, ve kterých jsou ještě volná 
 </main>
 <script>
 const THEATRES = {json.dumps(config)};
+const IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(navigator.userAgent);
+if (IN_APP) document.getElementById('inapp').hidden = false;
 function openHall(theatre, id, url, onSale, saleStart) {{
   const t = THEATRES[theatre];
   const name = 'hall_' + id + '_' + Date.now();
-  const w = window.open('about:blank', name);
+  // Vestavěné prohlížeče aplikací (Messenger, Facebook, Instagram) novou záložku neotevřou a formulář
+  // poslaný do ní se ztratí – tam (a při zablokovaném okně) se formulář pošle do téže záložky.
+  const w = IN_APP ? null : window.open('about:blank', name);
   const f = document.createElement('form');
-  f.method = 'POST'; f.action = t.server + '/hall'; f.target = name;
+  f.method = 'POST'; f.action = t.server + '/hall'; f.target = w ? name : '_self';
   for (const [k, v] of Object.entries({{...t.form, eventid: id}})) {{
     const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i);
   }}
