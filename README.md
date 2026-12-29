@@ -2,9 +2,12 @@
 
 Neoficiální rozcestník: seznam představení Městského divadla Brno, Národního divadla Brno,
 Slováckého divadla Uherské Hradiště, Jihočeského divadla, Hudebního divadla Karlín, Divadla J. K. Tyla Plzeň,
-Národního divadla moravskoslezského, Divadla Hybernia, Moravského divadla Olomouc a Slezského divadla Opava s počtem volných míst, cenami a tlačítkem, které otevře mapu sálu v prodejním systému Colosseum –
+Národního divadla moravskoslezského, Divadla Hybernia, Moravského divadla Olomouc, Slezského divadla Opava,
+Divadla Lucie Bílé a Divadla Kalich s počtem volných míst, cenami a tlačítkem, které otevře mapu sálu v prodejním systému Colosseum –
 i u představení, jejichž předprodej ještě nezačal (kromě DJKT). Divadlo Bolka Polívky, Divadlo Husa na provázku
-a HaDivadlo prodávají přes GoOut, tlačítko tam otevře jeho prodejní formulář. Nákup probíhá výhradně na webech divadel a GoOut.
+a HaDivadlo prodávají přes GoOut, tlačítko tam otevře jeho prodejní formulář.
+U Divadla Broadway (Ticketportal) jsou jen termíny a odkaz, bez volných míst a cen. Nákup probíhá výhradně
+na webech divadel, GoOut a Ticketportalu.
 
 ## Jak to funguje
 
@@ -46,6 +49,16 @@ a HaDivadlo prodávají přes GoOut, tlačítko tam otevře jeho prodejní formu
   „Prodej od …“ je začátek předprodeje); prodejní systém `divadlo-opava.colosseum.eu` (`mrsid=1`, cesta
   `/divadlo%20opava/standard/Hall/...`). Před začátkem prodeje sál hlásí „Na tuto akci je možné provádět
   rezervace od …“. Mapa sálu uvádí jen název divadla, scény proto SDO nemá.
+- Divadlo Lucie Bílé: celý program na stránce `https://www.divadloluciebile.cz/program/` (rok z nadpisů měsíců,
+  štítek `transferred` = vyprodáno nebo přeloženo); prodejní systém `online.colosseum.eu` (`mrsid=243`, cesta
+  `/dlb/standard/Hall/...`).
+- Divadlo Kalich a Komorní Kalich: celý program je na hlavní stránce `https://www.divadlokalich.cz` (scéna
+  v `data-scene`; Prima Hvězdné léto a Divadlo Palace se vynechávají). Prodej přes Webticket na stránce
+  `…/objednat-vstupenky/<id>/`, místa stejně jako u MDO. Když zbývá málo míst, web uvádí jejich počet v `data-tooltip`.
+- Divadlo Broadway: tituly z `https://www.divadlo-broadway.cz/api/plays`, termíny ze stránek titulů na Ticketportalu
+  (`preOrderLink`, `itemprop="startDate"`). Data o místech Ticketportal na přímý dotaz odmítá (`Unauthorized`),
+  proto volná místa a ceny chybí. Bez tlačítka „Koupit“ je termín vyprodaný nebo zrušený (podle vysvětlivky).
+- Nenačtené sály DLB a Kalichu se doplňují nejvýš po 60 za běh (`new_per_run`).
 - Scénu u NDM a Hybernie program neuvádí, bere se z hlavičky mapy sálu (`hall-title-venue`) a ukládá
   do `seats.json`. Představení bez načtené mapy (vyprodaná, mimo prodej) proto scénu nemají.
 - Divadlo Bolka Polívky (GoOut, pořadatel 164): program z `https://goout.net/services/entities/v2/schedules`
