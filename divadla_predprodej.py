@@ -90,6 +90,7 @@ DEFAULT_THEATRE = "mdb"  # předvybrané divadlo ve filtru
 # Ostatním (NdB, JD) mapu sálu obnovujeme podle stáří.
 NDB_REFRESH = timedelta(hours=6)
 NDB_REFRESH_PER_RUN = 90
+MAX_FAILS = 5  # po tolika neúspěších v řadě se divadlo do konce běhu vynechá (nejspíš změnilo prodejní systém)
 
 
 def key(e):
@@ -1162,6 +1163,11 @@ setMonth(location.hash.slice(1));
 
 # --- hlavní běh ---
 
+def last_try(info):
+    """Poslední pokus o načtení mapy, i neúspěšný („tried“) – jinak by nenačitatelné sály zůstaly pořád první ve frontě."""
+    return max(info.get("ts", "2000-01-01T00:00:00"), info.get("tried", ""))
+
+
 def todo_list(events, urls, seats):
     """Představení, u kterých je potřeba načíst sál: nová, u MDB všechna, u SD UH, HDK a Kalichu se změnou počtu volných míst podle webu,
     u NdB s mapou starší než NDB_REFRESH (nejstarší napřed, nejvýš NDB_REFRESH_PER_RUN)."""
@@ -1183,9 +1189,9 @@ def todo_list(events, urls, seats):
         elif THEATRES[e["theatre"]].get("cap_on_web") and (e["cap"] is not None or info.get("cap") is not None):
             if info.get("cap") != e["cap"]:
                 todo.append(e)
-        elif now - datetime.fromisoformat(info.get("ts", "2000-01-01T00:00:00")) > NDB_REFRESH:
+        elif now - datetime.fromisoformat(last_try(info)) > NDB_REFRESH:
             stale.append(e)
-    stale.sort(key=lambda e: seats[key(e)].get("ts", ""))
+    stale.sort(key=lambda e: last_try(seats[key(e)]))
     return todo + stale[:NDB_REFRESH_PER_RUN]
 
 
@@ -1234,16 +1240,31 @@ def main():
     todo = [] if os.environ.get("CACHE_ONLY") else todo_list(events, urls, seats)  # CACHE_ONLY: bez dotazů na prodejní systémy
     print(f"Načítám sály: {len(todo)}", flush=True)
     # Po jednom a s pauzou – při souběžných dotazech prodejní systém přestane odpovídat.
+    fails = {}  # {divadlo: neúspěchů v řadě}
     for e in todo:
-        k = key(e)
+        k, theatre = key(e), e["theatre"]
+        if fails.get(theatre, 0) >= MAX_FAILS:
+            if k in seats:
+                seats[k]["tried"] = datetime.now().isoformat(timespec="seconds")
+            continue
         url, hall = safe_hall_info(e["theatre"], e["cid"], urls.get(k) or e.get("tickets"))
         if url:
             urls[k] = url
             CACHE.write_text(json.dumps(urls, indent=1), encoding="utf-8")
         if hall is not None:
             seats[k] = {"cap": e["cap"], **hall, "ts": datetime.now().isoformat(timespec="seconds")}
-            SEATS.write_text(json.dumps(seats, indent=1), encoding="utf-8")
+            fails[theatre] = 0
+        else:
+            fails[theatre] = fails.get(theatre, 0) + 1
+            if k in seats:
+                seats[k]["tried"] = datetime.now().isoformat(timespec="seconds")
+            if fails[theatre] == MAX_FAILS:
+                print(f"  {THEATRES[theatre]['short']}: {MAX_FAILS} sálů po sobě se nenačetlo, zbytek se v tomto běhu vynechá "
+                      "(změnil se prodejní systém?)", flush=True)
+        SEATS.write_text(json.dumps(seats, indent=1), encoding="utf-8")
         time.sleep(1)
+    if todo:  # i časy pokusů u vynechaných sálů
+        SEATS.write_text(json.dumps(seats, indent=1), encoding="utf-8")
 
     # GoOut vrátí místa pro víc prodejů jedním dotazem, proto pokaždé všechna představení.
     goout = [e for e in events if THEATRES[e["theatre"]].get("goout") and e["cid"] and not e["note"]]

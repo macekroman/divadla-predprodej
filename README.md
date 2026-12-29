@@ -20,7 +20,7 @@ na webech divadel, GoOut a Ticketportalu.
   `evstupenky.slovackedivadlo.cz` (`mrsid=1`, cesta `/divadlo/standard/Hall/...`).
 - Jihočeské divadlo: celý program je v kalendáři na hlavní stránce `https://www.jihoceskedivadlo.cz`
   (datum bez roku, tlačítko Hlídací pes znamená vyprodáno); prodejní systém `vstupenky.cbsystem.cz`
-  (`mrsid=411`, do konce roku 2026 `mrsid=4`; cesta `/jihoceske-divadlo/standard/Hall/...`).
+  (`mrsid=411`, dřív 4; cesta `/jihoceske-divadlo/standard/Hall/...`).
 - Hudební divadlo Karlín: program z API webu `https://www.hdk.cz/api/performance-schedule` (bez hlavičky
   `Referer` odpoví 403); `prdid` je `eventid` v Colosseu, `available` počet volných míst, jak ho ukazuje web
   (mapa sálu se proto načítá jen při jeho změně). Prodejní systém `vstupenky.hdk.cz` (`mrsid=256`, cesta
@@ -58,6 +58,7 @@ na webech divadel, GoOut a Ticketportalu.
   (`preOrderLink`, `itemprop="startDate"`). Data o místech Ticketportal na přímý dotaz odmítá (`Unauthorized`),
   proto volná místa a ceny chybí. Bez tlačítka „Koupit“ je termín vyprodaný nebo zrušený (podle vysvětlivky).
 - Nenačtené sály DLB a Kalichu se doplňují nejvýš po 60 za běh (`new_per_run`).
+- Když se divadlu po sobě nenačte 5 sálů, zbytek se v daném běhu vynechá a do logu se napíše upozornění.
 - Scénu u NDM a Hybernie program neuvádí, bere se z hlavičky mapy sálu (`hall-title-venue`) a ukládá
   do `seats.json`. Představení bez načtené mapy (vyprodaná, mimo prodej) proto scénu nemají.
 - Divadlo Bolka Polívky (GoOut, pořadatel 164): program z `https://goout.net/services/entities/v2/schedules`
