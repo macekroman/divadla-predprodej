@@ -46,9 +46,8 @@ na webech divadel, GoOut a Ticketportalu.
   (`st` 0 volné, 2 rezervované, -1 mimo prodej, `ce` cena); prodaná místa v datech chybí, takže u MDO jsou jen
   volná místa po cenách, bez počtu míst celkem.
 - Slezské divadlo Opava: program na stránce `https://www.slezskedivadlo.cz/program` (zhruba dva měsíce dopředu,
-  „Prodej od …“ je začátek předprodeje); prodejní systém `divadlo-opava.colosseum.eu` (`mrsid=1`, cesta
-  `/divadlo%20opava/standard/Hall/...`). Před začátkem prodeje sál hlásí „Na tuto akci je možné provádět
-  rezervace od …“. Mapa sálu uvádí jen název divadla, scény proto SDO nemá.
+  „Prodej od …“ je začátek předprodeje); od prosince 2026 novější verze Colossea jako u DJKT
+  (`divadlo-opava.colosseum.eu/Hall/Event?eventId=…&mrsid=1`). Scény SDO nemá.
 - Divadlo Lucie Bílé: celý program na stránce `https://www.divadloluciebile.cz/program/` (rok z nadpisů měsíců,
   štítek `transferred` = vyprodáno nebo přeloženo); prodejní systém `online.colosseum.eu` (`mrsid=243`, cesta
   `/dlb/standard/Hall/...`).

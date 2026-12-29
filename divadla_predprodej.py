@@ -1,11 +1,10 @@
 """Vygeneruje HTML přehled představení divadel s proklikem přímo na mapu sálu.
 
 Divadla: Městské divadlo Brno a Hudební divadlo Karlín (API webu), Národní divadlo Brno, Slovácké divadlo
-Uherské Hradiště, Jihočeské divadlo, Národní divadlo moravskoslezské, Divadlo Hybernia, Slezské divadlo Opava
-a Divadlo Lucie Bílé
+Uherské Hradiště, Jihočeské divadlo, Národní divadlo moravskoslezské, Divadlo Hybernia a Divadlo Lucie Bílé
 (program z HTML webu) prodávají přes systém Colosseum, proto stejný postup
-pro adresu sálu i volná místa. Divadlo J. K. Tyla Plzeň prodává přes novější verzi Colossea (Plzeňská vstupenka),
-kde má každé představení stálou adresu a mapa sálu se načítá jinak. Divadlo Bolka Polívky, Husa na provázku
+pro adresu sálu i volná místa. Divadlo J. K. Tyla Plzeň (Plzeňská vstupenka) a Slezské divadlo Opava prodávají
+přes novější verzi Colossea, kde má každé představení stálou adresu a mapa sálu se načítá jinak. Divadlo Bolka Polívky, Husa na provázku
 a HaDivadlo prodávají přes GoOut (program i mapa sálu z API GoOut). Moravské divadlo Olomouc a Divadlo Kalich prodávají
 přes Webticket vložený do stránky představení na webu divadla (místa z dat Webticketu). Divadlo Broadway prodává
 přes Ticketportal, který volná místa neposkytuje – jen termíny a odkaz na prodej.
@@ -60,7 +59,7 @@ THEATRES = {
     "hdk": {"name": "Hudební divadlo Karlín", "short": "HDK", "web": "https://www.hdk.cz",
             "server": "https://vstupenky.hdk.cz", "prefix": "hudebnidivadlokarlin", "cap_on_web": True,
             "form": {"mrsid": 256, "language": "cs-CZ"}},
-    # Plzeňská vstupenka: představení má stálou adresu Hall/Event, mapa sálu z Hall/GetHall (viz websale_hall_info).
+    # Novější Colosseum (Plzeňská vstupenka, od prosince 2026 i Opava): představení má stálou adresu Hall/Event, mapa sálu z Hall/GetHall (viz websale_hall_info).
     "djkt": {"name": "Divadlo J. K. Tyla", "short": "DJKT", "web": "https://www.djkt.eu",
              "websale": "https://rezervace.plzenskavstupenka.cz", "mrsid": 6},
     "ndm": {"name": "Národní divadlo moravskoslezské", "short": "NDM", "web": "https://www.ndm.cz",
@@ -70,7 +69,7 @@ THEATRES = {
     # Webticket: prodej je ve stránce představení na webu divadla, místa z JSONP dat Webticketu (viz webticket_hall_info).
     "mdo": {"name": "Moravské divadlo Olomouc", "short": "MDO", "web": "https://moravskedivadlo.cz", "webticket": True},
     "sdo": {"name": "Slezské divadlo Opava", "short": "SDO", "web": "https://www.slezskedivadlo.cz",
-            "server": "https://divadlo-opava.colosseum.eu", "prefix": "divadlo%20opava", "form": {"mrsid": 1, "language": "cs-CZ"}},
+            "websale": "https://divadlo-opava.colosseum.eu", "mrsid": 1},
     "dlb": {"name": "Divadlo Lucie Bílé", "short": "DLB", "web": "https://www.divadloluciebile.cz", "new_per_run": 60,
             "server": "https://online.colosseum.eu", "prefix": "dlb", "form": {"mrsid": 243, "language": "cs-CZ"}},
     "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "web": "https://www.divadlokalich.cz", "webticket": True,
@@ -800,7 +799,7 @@ def hall_info(theatre, cid, url=None):
 
 
 def websale_hall_info(t, cid):
-    """Plzeňská vstupenka: adresa představení je stálá (otevře ji i odkaz), mapu sálu vrací Hall/GetHall
+    """Novější Colosseum (DJKT, SDO): adresa představení je stálá (otevře ji i odkaz), mapu sálu vrací Hall/GetHall
     v rámci session založené touto stránkou. Velký sál může být rozdělený na sektory (načtou se po jednom),
     malé sály bývají bez místenek – pak jsou jen ceny jako u volného sezení na GoOut."""
     url = f'{t["websale"]}/Hall/Event?eventId={cid}&mrsid={t["mrsid"]}'
@@ -1069,7 +1068,7 @@ a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí 
 <p class="note">„Vstupenky“ otevře novou záložku s aktuální mapou sálu v prodejním systému divadla (nejdřív v ní na okamžik otevře představení, pak hned přejde na sál).
 Pokud zůstane na hlášce „Na tuto akci není možné provádět rezervace“, klikni na „Vstupenky“ znovu.
 Před začátkem předprodeje jsou místa vidět, ale nejdou vybrat.
-U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye stránku titulu na Ticketportalu (termín se vybírá až tam), u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
+U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u SDO přímo představení v prodeji, u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye stránku titulu na Ticketportalu (termín se vybírá až tam), u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
 „Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB a Kalichu součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT a Kalichu má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí. U Broadwaye nejsou volná místa ani ceny dostupné.
 Ceny jsou základní ceny cenových kategorií, ve kterých jsou ještě volná místa; po rozkliknutí rozpad po kategoriích.</p>
 </main>
