@@ -7,7 +7,8 @@ a Divadlo Lucie Bílé
 pro adresu sálu i volná místa. Divadlo J. K. Tyla Plzeň prodává přes novější verzi Colossea (Plzeňská vstupenka),
 kde má každé představení stálou adresu a mapa sálu se načítá jinak. Divadlo Bolka Polívky, Husa na provázku
 a HaDivadlo prodávají přes GoOut (program i mapa sálu z API GoOut). Moravské divadlo Olomouc a Divadlo Kalich prodávají
-přes Webticket vložený do stránky představení na webu divadla (místa z dat Webticketu).
+přes Webticket vložený do stránky představení na webu divadla (místa z dat Webticketu). Divadlo Broadway prodává
+přes Ticketportal, který volná místa neposkytuje – jen termíny a odkaz na prodej.
 
 Použití:
     python divadla_predprodej.py            # všechna budoucí představení, která už jsou v programu
@@ -30,6 +31,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -73,6 +75,8 @@ THEATRES = {
             "server": "https://online.colosseum.eu", "prefix": "dlb", "form": {"mrsid": 243, "language": "cs-CZ"}},
     "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "web": "https://www.divadlokalich.cz", "webticket": True,
                "cap_on_web": True, "new_per_run": 60},
+    # Ticketportal: volná místa ani ceny nejsou dostupné, jen termíny a odkaz na stránku titulu.
+    "broadway": {"name": "Divadlo Broadway", "short": "Broadway", "web": "https://www.divadlo-broadway.cz", "ticketportal": True},
     # Prodávají přes GoOut místo Colossea; "goout" je ID pořadatele, "venues" jeho místa patřící divadlu.
     "dbp": {"name": "Divadlo Bolka Polívky", "short": "DBP", "web": "https://divadlobolkapolivky.cz", "goout": 164},
     "husa": {"name": "Divadlo Husa na provázku", "short": "Husa", "web": "https://www.provazek.cz", "goout": 121,
@@ -592,6 +596,51 @@ def parse_kalich_row(b):
     }
 
 
+# --- Divadlo Broadway: tituly z API webu, termíny ze stránek titulů na Ticketportalu ---
+
+def fetch_broadway():
+    t = THEATRES["broadway"]
+    events = {}
+    for play in get_json(f'{t["web"]}/api/plays'):
+        link = (play.get("preOrderLink") or "").split("?")[0]
+        if not re.match(r"https://(vstupenky\.divadlo-broadway|www\.ticketportal)\.cz/event/", link):
+            continue  # hostující show s vlastním prodejem (WOW)
+        try:
+            page = opener().open(link, timeout=60).read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as ex:
+            if ex.code != 404:
+                raise
+            continue  # titul už na Ticketportalu není
+        for block in re.split(r'<div class="row[^"]*" id="vstupenka-\d+" ', page)[1:]:
+            e = parse_broadway_block(block, play["title"].strip(), link)
+            if e:
+                events[e["cid"]] = e
+        time.sleep(1)
+    if not events:
+        raise RuntimeError("Ticketportal nevrátil žádné termíny")
+    return list(events.values())
+
+
+def parse_broadway_block(b, title, link):
+    cid = re.match(r'performance="(-?\d+)"', b)
+    when = re.search(r'itemprop="startDate" content="(\d{4})-(\d{1,2})-(\d{1,2})T(\d\d:\d\d)', b)  # i „2027-9-24T18:00“
+    venue = re.search(r"class=\"building\"><span itemprop='name'>([^<]*)", b)
+    if not cid or not when or not venue or text(venue.group(1)) != THEATRES["broadway"]["name"]:
+        return None
+    y, mo, d, hhmm = when.groups()
+    buy = f'id="performance_link_{cid.group(1)}"' in b
+    # Bez tlačítka „Koupit“ je jen vysvětlivka: „… vstupenky zcela vyprodány“, „O způsobu refundace …“ (zrušeno)
+    info = html.unescape(" ".join(re.findall(r'data-content="([^"]*)"', b)))
+    note = None if buy else "vyprodáno" if "vyprod" in info else "zrušeno" if "refundac" in info else "bez prodeje"
+    return {
+        "theatre": "broadway", "cid": cid.group(1), "start": f"{y}-{int(mo):02}-{int(d):02}T{hhmm}:00",
+        "title": title, "url": link, "stage": "", "genre": "", "sale": None,
+        "cap": 0 if note == "vyprodáno" else None, "note": note,
+        # Kotva posune stránku titulu na řádek s termínem.
+        "tickets": f"{link}#performance_link_{cid.group(1)}" if buy else None,
+    }
+
+
 # --- Divadla na GoOut: program a místa z API GoOut (volají ho i weby divadel a prodejní formulář) ---
 
 GOOUT = "https://goout.net/services"
@@ -905,7 +954,7 @@ def render(events, urls, seats, months, stale=None):
             btn = f'<span class="muted">{e["note"]}</span>'
         elif not url:
             btn = '<span class="muted">odkaz zatím nenačten</span>'
-        elif t.get("goout") or t.get("websale") or t.get("webticket"):  # tyto prodeje ukazují mapu sálu rovnou
+        elif t.get("goout") or t.get("websale") or t.get("webticket") or t.get("ticketportal"):  # tyto prodeje ukazují mapu sálu rovnou
             btn = f'<a class="button" href="{html.escape(url)}" target="_blank" rel="noopener">Vstupenky</a>'
         else:
             # Je-li představení v prodeji, dovede na sál oficiální postup sám (viz openHall).
@@ -1020,8 +1069,8 @@ a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí 
 <p class="note">„Vstupenky“ otevře novou záložku s aktuální mapou sálu v prodejním systému divadla (nejdřív v ní na okamžik otevře představení, pak hned přejde na sál).
 Pokud zůstane na hlášce „Na tuto akci není možné provádět rezervace“, klikni na „Vstupenky“ znovu.
 Před začátkem předprodeje jsou místa vidět, ale nejdou vybrat.
-U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u MDO a Kalichu stránku představení s prodejem na webu divadla, u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
-„Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB a Kalichu součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT a Kalichu má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí.
+U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye stránku titulu na Ticketportalu (termín se vybírá až tam), u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
+„Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB a Kalichu součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT a Kalichu má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí. U Broadwaye nejsou volná místa ani ceny dostupné.
 Ceny jsou základní ceny cenových kategorií, ve kterých jsou ještě volná místa; po rozkliknutí rozpad po kategoriích.</p>
 </main>
 <script>
@@ -1120,8 +1169,9 @@ def todo_list(events, urls, seats):
     now = datetime.now()
     todo, stale, new = [], [], {}
     for e in events:
-        if not e["cid"] or e["note"] or THEATRES[e["theatre"]].get("goout"):
-            continue  # GoOut: viz goout_halls
+        if not e["cid"] or e["note"] or THEATRES[e["theatre"]].get("goout") \
+                or THEATRES[e["theatre"]].get("ticketportal"):
+            continue  # GoOut: viz goout_halls; Ticketportal místa neposkytuje
         k = key(e)
         info = seats.get(k)
         limit = THEATRES[e["theatre"]].get("new_per_run")
@@ -1155,7 +1205,8 @@ def main():
     programs = json.loads(PROGRAMS.read_text(encoding="utf-8")) if PROGRAMS.exists() else {}
     fetchers = [("mdb", fetch_mdb), ("ndb", fetch_ndb_or_file), ("sd", fetch_sd), ("jd", fetch_jd),
                 ("hdk", fetch_hdk), ("djkt", fetch_djkt), ("ndm", fetch_ndm), ("hybernia", fetch_hybernia),
-                ("mdo", fetch_mdo), ("sdo", fetch_sdo), ("dlb", fetch_dlb), ("kalich", fetch_kalich)]
+                ("mdo", fetch_mdo), ("sdo", fetch_sdo), ("dlb", fetch_dlb), ("kalich", fetch_kalich),
+                ("broadway", fetch_broadway)]
     fetchers += [(k, lambda k=k: fetch_goout(k)) for k, t in THEATRES.items() if "goout" in t]
     for theatre, fetch in fetchers:
         name = THEATRES[theatre]["short"]
