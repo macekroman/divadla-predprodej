@@ -6,7 +6,7 @@ a Divadlo Lucie Bílé
 (program z HTML webu) prodávají přes systém Colosseum, proto stejný postup
 pro adresu sálu i volná místa. Divadlo J. K. Tyla Plzeň prodává přes novější verzi Colossea (Plzeňská vstupenka),
 kde má každé představení stálou adresu a mapa sálu se načítá jinak. Divadlo Bolka Polívky, Husa na provázku
-a HaDivadlo prodávají přes GoOut (program i mapa sálu z API GoOut). Moravské divadlo Olomouc prodává
+a HaDivadlo prodávají přes GoOut (program i mapa sálu z API GoOut). Moravské divadlo Olomouc a Divadlo Kalich prodávají
 přes Webticket vložený do stránky představení na webu divadla (místa z dat Webticketu).
 
 Použití:
@@ -71,6 +71,8 @@ THEATRES = {
             "server": "https://divadlo-opava.colosseum.eu", "prefix": "divadlo%20opava", "form": {"mrsid": 1, "language": "cs-CZ"}},
     "dlb": {"name": "Divadlo Lucie Bílé", "short": "DLB", "web": "https://www.divadloluciebile.cz", "new_per_run": 60,
             "server": "https://online.colosseum.eu", "prefix": "dlb", "form": {"mrsid": 243, "language": "cs-CZ"}},
+    "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "web": "https://www.divadlokalich.cz", "webticket": True,
+               "cap_on_web": True, "new_per_run": 60},
     # Prodávají přes GoOut místo Colossea; "goout" je ID pořadatele, "venues" jeho místa patřící divadlu.
     "dbp": {"name": "Divadlo Bolka Polívky", "short": "DBP", "web": "https://divadlobolkapolivky.cz", "goout": 164},
     "husa": {"name": "Divadlo Husa na provázku", "short": "Husa", "web": "https://www.provazek.cz", "goout": 121,
@@ -79,7 +81,7 @@ THEATRES = {
                   "venues": {"HaDivadlo"}},
 }
 DEFAULT_THEATRE = "mdb"  # předvybrané divadlo ve filtru
-# cap_on_web: počet volných míst uvádí web divadla, mapu sálu stačí načíst při jeho změně.
+# cap_on_web: počet volných míst uvádí web divadla, mapu sálu stačí načíst při jeho změně (bez čísla podle stáří).
 # new_per_run: kolik dosud nenačtených sálů divadla nejvýš načíst v jednom běhu, ať se běh nenatáhne přes hodinu.
 # map_every_run: číslo z webu se s mapou sálu rozchází (MDB), platí mapa a načítá se při každém běhu.
 # Ostatním (NdB, JD) mapu sálu obnovujeme podle stáří.
@@ -545,6 +547,51 @@ def parse_dlb_item(b, year):
     }
 
 
+# --- Divadlo Kalich a Komorní Kalich: celý program na hlavní stránce, prodej přes Webticket ---
+
+KALICH_STAGES = {"divadlo-kalich": "Divadlo Kalich", "komorni-kalich": "Komorní Kalich"}  # bez Hvězdného léta a Paláce
+
+
+def fetch_kalich():
+    page = opener().open(THEATRES["kalich"]["web"], timeout=60).read().decode("utf-8", "replace")
+    events = {}
+    for row in re.split(r'<tr class="event-table__item', page)[1:]:
+        e = parse_kalich_row(row.split("</tr>")[0])
+        if e:
+            events[e["cid"] or (e["title"], e["start"])] = e
+    return list(events.values())
+
+
+def parse_kalich_row(b):
+    scene = re.search(r'data-scene="([^"]*)"', b)
+    when = re.search(r'event-table__date">[^<]*<strong>(\d{1,2})\.(\d{1,2})\.(\d{4})?</strong>', b)
+    hhmm = re.search(r'event-table__time">\s*(\d{1,2}):(\d\d)', b)
+    title = re.search(r'class="event-table__title-link" href="([^"]+)">(.*?)</a>', b, re.S)
+    if not scene or scene.group(1) not in KALICH_STAGES or not when or not hhmm or not title:
+        return None
+    buy = re.search(r'class="event-table__tickets" href="([^"]*/objednat-vstupenky/(\d+)/)"([^>]*)', b)
+    sold_out = "event-table__soldout" in b
+    if not buy and not sold_out:
+        return None  # „NEKONÁ SE“, „ZADÁNO“
+    # Počet volných míst jen když jich zbývá málo: „Zbývá už jen 94 míst“, „Zbývá poslední vstupenka“
+    left = re.search(r'data-tooltip="Zbýv\S+ ([^"]*)"', buy.group(3)) if buy else None
+    number = re.search(r"\d+", left.group(1)) if left else None
+    cap = 0 if sold_out else int(number.group()) if number else 1 if left and "poslední vstupenka" in left.group(1) else None
+    d, mo, year = when.groups()
+    if not year:  # rok chybí u nejbližších představení
+        recent = date.today() - timedelta(days=7)
+        year = recent.year + ((int(mo), int(d)) < (recent.month, recent.day))
+    genre = re.search(r'event-table__genre">([^<]*)', b)
+    web = THEATRES["kalich"]["web"]
+    return {
+        "theatre": "kalich", "cid": buy.group(2) if buy else None,
+        "start": f"{year}-{int(mo):02}-{int(d):02}T{int(hhmm.group(1)):02}:{hhmm.group(2)}:00",
+        "title": text(title.group(2)), "url": web + title.group(1), "stage": KALICH_STAGES[scene.group(1)],
+        "genre": text(genre.group(1)) if genre else "", "sale": None, "cap": cap,
+        "note": "vyprodáno" if sold_out else None, "tickets": web + buy.group(1) if buy else None,
+    }
+
+
 # --- Divadla na GoOut: program a místa z API GoOut (volají ho i weby divadel a prodejní formulář) ---
 
 GOOUT = "https://goout.net/services"
@@ -853,7 +900,7 @@ def render(events, urls, seats, months, stale=None):
         stage = html.escape(e["stage"])
         sale_txt = datetime.fromisoformat(e["sale"]).strftime("%d. %m. %H:%M") if e["sale"] else "–"
         info = seats.get(key(e)) if e["cid"] else None
-        url = urls.get(key(e)) if e["cid"] else None
+        url = (urls.get(key(e)) or e.get("tickets")) if e["cid"] else None
         if e["note"]:
             btn = f'<span class="muted">{e["note"]}</span>'
         elif not url:
@@ -973,8 +1020,8 @@ a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí 
 <p class="note">„Vstupenky“ otevře novou záložku s aktuální mapou sálu v prodejním systému divadla (nejdřív v ní na okamžik otevře představení, pak hned přejde na sál).
 Pokud zůstane na hlášce „Na tuto akci není možné provádět rezervace“, klikni na „Vstupenky“ znovu.
 Před začátkem předprodeje jsou místa vidět, ale nejdou vybrat.
-U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u MDO stránku představení s prodejem na webu divadla, u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
-„Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT má přednost počet zbývajících vstupenek z webu). MDO neuvádí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí.
+U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u MDO a Kalichu stránku představení s prodejem na webu divadla, u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
+„Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB a Kalichu součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT a Kalichu má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí.
 Ceny jsou základní ceny cenových kategorií, ve kterých jsou ještě volná místa; po rozkliknutí rozpad po kategoriích.</p>
 </main>
 <script>
@@ -1068,7 +1115,7 @@ setMonth(location.hash.slice(1));
 # --- hlavní běh ---
 
 def todo_list(events, urls, seats):
-    """Představení, u kterých je potřeba načíst sál: nová, u MDB všechna, u SD UH, HDK se změnou počtu volných míst podle webu,
+    """Představení, u kterých je potřeba načíst sál: nová, u MDB všechna, u SD UH, HDK a Kalichu se změnou počtu volných míst podle webu,
     u NdB s mapou starší než NDB_REFRESH (nejstarší napřed, nejvýš NDB_REFRESH_PER_RUN)."""
     now = datetime.now()
     todo, stale, new = [], [], {}
@@ -1084,7 +1131,7 @@ def todo_list(events, urls, seats):
                 continue  # zbytek v dalších bězích
         if k not in urls or not info or THEATRES[e["theatre"]].get("map_every_run"):
             todo.append(e)
-        elif THEATRES[e["theatre"]].get("cap_on_web"):
+        elif THEATRES[e["theatre"]].get("cap_on_web") and (e["cap"] is not None or info.get("cap") is not None):
             if info.get("cap") != e["cap"]:
                 todo.append(e)
         elif now - datetime.fromisoformat(info.get("ts", "2000-01-01T00:00:00")) > NDB_REFRESH:
@@ -1108,7 +1155,7 @@ def main():
     programs = json.loads(PROGRAMS.read_text(encoding="utf-8")) if PROGRAMS.exists() else {}
     fetchers = [("mdb", fetch_mdb), ("ndb", fetch_ndb_or_file), ("sd", fetch_sd), ("jd", fetch_jd),
                 ("hdk", fetch_hdk), ("djkt", fetch_djkt), ("ndm", fetch_ndm), ("hybernia", fetch_hybernia),
-                ("mdo", fetch_mdo), ("sdo", fetch_sdo), ("dlb", fetch_dlb)]
+                ("mdo", fetch_mdo), ("sdo", fetch_sdo), ("dlb", fetch_dlb), ("kalich", fetch_kalich)]
     fetchers += [(k, lambda k=k: fetch_goout(k)) for k, t in THEATRES.items() if "goout" in t]
     for theatre, fetch in fetchers:
         name = THEATRES[theatre]["short"]
