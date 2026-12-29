@@ -56,7 +56,7 @@ THEATRES = {
            "form": {"mrsid": 1, "language": "cs-CZ", "currency": "CZK"}},
     "jd": {"name": "Jihočeské divadlo", "short": "JD", "web": "https://www.jihoceskedivadlo.cz",
            "server": "https://vstupenky.cbsystem.cz", "prefix": "jihoceske-divadlo",
-           "form": {"mrsid": 4, "language": "cs-CZ"}},
+           "form": {"mrsid": 411, "language": "cs-CZ"}},
     "hdk": {"name": "Hudební divadlo Karlín", "short": "HDK", "web": "https://www.hdk.cz",
             "server": "https://vstupenky.hdk.cz", "prefix": "hudebnidivadlokarlin", "cap_on_web": True,
             "form": {"mrsid": 256, "language": "cs-CZ"}},

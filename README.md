@@ -20,7 +20,7 @@ na webech divadel, GoOut a Ticketportalu.
   `evstupenky.slovackedivadlo.cz` (`mrsid=1`, cesta `/divadlo/standard/Hall/...`).
 - Jihočeské divadlo: celý program je v kalendáři na hlavní stránce `https://www.jihoceskedivadlo.cz`
   (datum bez roku, tlačítko Hlídací pes znamená vyprodáno); prodejní systém `vstupenky.cbsystem.cz`
-  (`mrsid=4`, cesta `/jihoceske-divadlo/standard/Hall/...`).
+  (`mrsid=411`, do konce roku 2026 `mrsid=4`; cesta `/jihoceske-divadlo/standard/Hall/...`).
 - Hudební divadlo Karlín: program z API webu `https://www.hdk.cz/api/performance-schedule` (bez hlavičky
   `Referer` odpoví 403); `prdid` je `eventid` v Colosseu, `available` počet volných míst, jak ho ukazuje web
   (mapa sálu se proto načítá jen při jeho změně). Prodejní systém `vstupenky.hdk.cz` (`mrsid=256`, cesta
