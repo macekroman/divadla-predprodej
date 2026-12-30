@@ -74,7 +74,7 @@ THEATRES = {
             "server": "https://online.colosseum.eu", "prefix": "dlb", "form": {"mrsid": 243, "language": "cs-CZ"}},
     "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "web": "https://www.divadlokalich.cz", "webticket": True,
                "cap_on_web": True, "new_per_run": 60},
-    # Ticketportal: volná místa ani ceny nejsou dostupné, jen termíny a odkaz na stránku titulu.
+    # Ticketportal: volná místa ani ceny nejsou dostupné, jen termíny a odkaz na mapu sálu (?idp=…).
     "broadway": {"name": "Divadlo Broadway", "short": "Broadway", "web": "https://www.divadlo-broadway.cz", "ticketportal": True},
     # Prodávají přes GoOut místo Colossea; "goout" je ID pořadatele, "venues" jeho místa patřící divadlu.
     "dbp": {"name": "Divadlo Bolka Polívky", "short": "DBP", "web": "https://divadlobolkapolivky.cz", "goout": 164},
@@ -636,8 +636,8 @@ def parse_broadway_block(b, title, link):
         "theatre": "broadway", "cid": cid.group(1), "start": f"{y}-{int(mo):02}-{int(d):02}T{hhmm}:00",
         "title": title, "url": link, "stage": "", "genre": "", "sale": None,
         "cap": 0 if note == "vyprodáno" else None, "note": note,
-        # Kotva posune stránku titulu na řádek s termínem.
-        "tickets": f"{link}#performance_link_{cid.group(1)}" if buy else None,
+        # S idp otevře stránka titulu rovnou mapu sálu termínu (stejnou adresu nastaví i tlačítko „Koupit“).
+        "tickets": f"{link}?idp={cid.group(1)}" if buy else None,
     }
 
 
@@ -1069,7 +1069,7 @@ a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí 
 <p class="note">„Vstupenky“ otevře novou záložku s aktuální mapou sálu v prodejním systému divadla (nejdřív v ní na okamžik otevře představení, pak hned přejde na sál).
 Pokud zůstane na hlášce „Na tuto akci není možné provádět rezervace“, klikni na „Vstupenky“ znovu.
 Před začátkem předprodeje jsou místa vidět, ale nejdou vybrat.
-U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u SDO přímo představení v prodeji, u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye stránku titulu na Ticketportalu (termín se vybírá až tam), u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
+U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u SDO přímo představení v prodeji, u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye přímo mapu sálu na Ticketportalu, u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
 „Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB a Kalichu součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT a Kalichu má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí. U Broadwaye nejsou volná místa ani ceny dostupné.
 Ceny jsou základní ceny cenových kategorií, ve kterých jsou ještě volná místa; po rozkliknutí rozpad po kategoriích.</p>
 </main>
