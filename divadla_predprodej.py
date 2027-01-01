@@ -801,7 +801,9 @@ def hall_info(theatre, cid, url=None):
     venue = re.search(r'class="hall-title-venue[^"]*">.*?</i>(.*?)</div>', page, re.S)
     # Před začátkem prodeje: „Akce není v prodeji“ (MDB), „Na tuto akci je možné provádět rezervace od …“ (SDO).
     on_sale = "Akce není v prodeji" not in page and "možné provádět rezervace od" not in page
-    return url, {"cats": cats, "on_sale": on_sale,
+    # Bez místenek (HDJ: klub, malá scéna): <input id="nonNumberedControlPrice_46_0" … value="25000" />, _0 je plná cena.
+    prices = sorted({int(p) // 100 for p in re.findall(r'id="nonNumberedControlPrice_\d+_0"[^>]*value="(\d+)"', page)} - {0})
+    return url, {"cats": cats, "on_sale": on_sale, **({"prices": prices} if prices and not cats else {}),
                  **({"venue": text(venue.group(1))} if venue else {})}
 
 
@@ -838,7 +840,9 @@ def websale_hall_info(t, cid):
     if not seats and not sections:  # bez místenek: <span class="tour-row__price"> 50,00 Kč</span>
         prices = {int(p) for p in re.findall(r'tour-row__price">\s*(\d+)', hall)}
         return url, {"cats": {}, "on_sale": on_sale, **({"prices": sorted(prices)} if prices else {})}
-    return url, {"cats": cats, "on_sale": on_sale}
+    # Úplně obsazený sál nemá žádnou cenu, tedy ani kategorie.
+    full = on_sale and bool(seats) and not any(state == "free" for state, _ in seats)
+    return url, {"cats": cats, "on_sale": on_sale, **({"full": True} if full else {})}
 
 
 WEBTICKET = "https://www.webticket.cz/api/1.t"
@@ -921,6 +925,8 @@ def free_count(e, info):
     kromě představení mimo prodej – těm se mapa neobnovuje."""
     if e["cap"] is not None and (e["note"] or not THEATRES[e["theatre"]].get("map_every_run")):
         return e["cap"]
+    if (info or {}).get("full"):
+        return 0
     cats = (info or {}).get("cats")
     return sum(f for _, f in cats.values()) if cats else e["cap"]
 
