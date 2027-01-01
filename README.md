@@ -3,7 +3,8 @@
 Neoficiální rozcestník: seznam představení Městského divadla Brno, Národního divadla Brno,
 Slováckého divadla Uherské Hradiště, Jihočeského divadla, Hudebního divadla Karlín, Divadla J. K. Tyla Plzeň,
 Národního divadla moravskoslezského, Divadla Hybernia, Moravského divadla Olomouc, Slezského divadla Opava,
-Divadla Lucie Bílé a Divadla Kalich s počtem volných míst, cenami a tlačítkem, které otevře mapu sálu v prodejním systému Colosseum –
+Divadla Lucie Bílé, Divadla Kalich, Národního divadla Praha, Východočeského divadla Pardubice, Divadla F. X. Šaldy Liberec
+a Horáckého divadla Jihlava s počtem volných míst, cenami a tlačítkem, které otevře mapu sálu v prodejním systému Colosseum –
 i u představení, jejichž předprodej ještě nezačal (kromě DJKT). Divadlo Bolka Polívky, Divadlo Husa na provázku
 a HaDivadlo prodávají přes GoOut, tlačítko tam otevře jeho prodejní formulář.
 U Divadla Broadway (Ticketportal) jsou jen termíny a odkaz, bez volných míst a cen. Nákup probíhá výhradně
@@ -57,9 +58,21 @@ na webech divadel, GoOut a Ticketportalu.
 - Divadlo Broadway: tituly z `https://www.divadlo-broadway.cz/api/plays`, termíny ze stránek titulů na Ticketportalu
   (`preOrderLink`, `itemprop="startDate"`). Data o místech Ticketportal na přímý dotaz odmítá (`Unauthorized`),
   proto volná místa a ceny chybí. Tlačítko vede na stránku titulu s `?idp=<ID termínu>`, která otevře rovnou mapu sálu. Bez tlačítka „Koupit“ je termín vyprodaný nebo zrušený (podle vysvětlivky).
+- Národní divadlo Praha: celá zveřejněná část sezóny je na stránce `https://www.narodni-divadlo.cz/cs/program` (stav ve
+  `StateLabel`: „Posledních N vstupenek“, „Vyprodáno“, „Prodej nezahájen“; štítek „Zadáno“ se vynechává). Prodejní systém
+  `online.colosseum.eu` (`mrsid=57`, cesta `/narodni-divadlo/standard/Hall/...`).
+- Východočeské divadlo Pardubice: `https://www.vcd.cz/program/?month=M&year=R`, oddíly podle scén (Zájezd se vynechává),
+  počet volných míst z popisku „zbývá N kusů“; školní představení („Rezervovat“) se vynechávají. Prodejní systém
+  `online.colosseum.eu` (`mrsid=74`, cesta `/vychodoceske-divadlo-pardubice/standard/Hall/...`).
+- Divadlo F. X. Šaldy Liberec: `https://www.saldovo-divadlo.cz/program` a dál odkazem na další měsíc (`/program/r/27-02--`),
+  levý sloupec je Šaldovo divadlo, pravý Malé divadlo. Novější Colosseum jako u DJKT
+  (`liberec-websale.colosseum.eu/Hall/Event?eventId=…&mrsid=100`).
+- Horácké divadlo Jihlava: všechny zveřejněné měsíce jsou na stránce `https://www.hdj.cz/program` (datum bez roku, ten je
+  v přepínači měsíců). Prodejní systém `vstupenky.hdj.cz` (`mrsid=1`, cesta `/horacke-divadlo-jihlava/standard/Hall/...`).
+  Klub a některé akce na malé scéně nemají místenky, u nich je jen cena (`nonNumberedControlPrice`).
 - Filtr měst: město je u divadla v `THEATRES` (`city`), scény mimo domovské město (JD: Český Krumlov, Hluboká,
   Třeboň, Blatná, Praha) se poznají podle názvu scény v `STAGE_CITIES`.
-- Nenačtené sály DLB a Kalichu se doplňují nejvýš po 60 za běh (`new_per_run`).
+- Nenačtené sály DLB, Kalichu a ND se doplňují nejvýš po 60 za běh, VČD, DFXŠ a HDJ po 30 (`new_per_run`).
 - Když se divadlu po sobě nenačte 5 sálů, zbytek se v daném běhu vynechá a do logu se napíše upozornění.
 - Scénu u NDM a Hybernie program neuvádí, bere se z hlavičky mapy sálu (`hall-title-venue`) a ukládá
   do `seats.json`. Představení bez načtené mapy (vyprodaná, mimo prodej) proto scénu nemají.
