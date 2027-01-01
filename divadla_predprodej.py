@@ -1,9 +1,9 @@
 """Vygeneruje HTML přehled představení divadel s proklikem přímo na mapu sálu.
 
 Divadla: Městské divadlo Brno a Hudební divadlo Karlín (API webu), Národní divadlo Brno, Slovácké divadlo
-Uherské Hradiště, Jihočeské divadlo, Národní divadlo moravskoslezské, Divadlo Hybernia a Divadlo Lucie Bílé
-(program z HTML webu) prodávají přes systém Colosseum, proto stejný postup
-pro adresu sálu i volná místa. Divadlo J. K. Tyla Plzeň (Plzeňská vstupenka) a Slezské divadlo Opava prodávají
+Uherské Hradiště, Jihočeské divadlo, Národní divadlo moravskoslezské, Divadlo Hybernia, Divadlo Lucie Bílé,
+Národní divadlo Praha, Východočeské divadlo Pardubice a Horácké divadlo Jihlava (program z HTML webu) prodávají přes systém Colosseum, proto stejný postup
+pro adresu sálu i volná místa. Divadlo J. K. Tyla Plzeň (Plzeňská vstupenka), Slezské divadlo Opava a Divadlo F. X. Šaldy Liberec prodávají
 přes novější verzi Colossea, kde má každé představení stálou adresu a mapa sálu se načítá jinak. Divadlo Bolka Polívky, Husa na provázku
 a HaDivadlo prodávají přes GoOut (program i mapa sálu z API GoOut). Moravské divadlo Olomouc a Divadlo Kalich prodávají
 přes Webticket vložený do stránky představení na webu divadla (místa z dat Webticketu). Divadlo Broadway prodává
@@ -75,6 +75,17 @@ THEATRES = {
             "server": "https://online.colosseum.eu", "prefix": "dlb", "form": {"mrsid": 243, "language": "cs-CZ"}},
     "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "city": "Praha", "web": "https://www.divadlokalich.cz", "webticket": True,
                "cap_on_web": True, "new_per_run": 60},
+    "nd": {"name": "Národní divadlo Praha", "short": "ND", "city": "Praha", "web": "https://www.narodni-divadlo.cz", "new_per_run": 60,
+           "server": "https://online.colosseum.eu", "prefix": "narodni-divadlo", "cap_on_web": True,
+           "form": {"mrsid": 57, "language": "cs-CZ"}},
+    "vcd": {"name": "Východočeské divadlo", "short": "VČD", "city": "Pardubice", "web": "https://www.vcd.cz", "new_per_run": 30,
+            "server": "https://online.colosseum.eu", "prefix": "vychodoceske-divadlo-pardubice", "cap_on_web": True,
+            "form": {"mrsid": 74, "language": "cs-CZ"}},
+    "dfxs": {"name": "Divadlo F. X. Šaldy", "short": "DFXŠ", "city": "Liberec", "web": "https://www.saldovo-divadlo.cz", "new_per_run": 30,
+             "websale": "https://liberec-websale.colosseum.eu", "mrsid": 100},
+    "hdj": {"name": "Horácké divadlo Jihlava", "short": "HDJ", "city": "Jihlava", "web": "https://www.hdj.cz", "new_per_run": 30,
+            "server": "https://vstupenky.hdj.cz", "prefix": "horacke-divadlo-jihlava", "form": {"mrsid": 1, "language": "cs-CZ"},
+            "timeout": 8},  # server občas spojení vůbec nepřijme, rychleji pomůže nový pokus
     # Ticketportal: volná místa ani ceny nejsou dostupné, jen termíny a odkaz na mapu sálu (?idp=…).
     "broadway": {"name": "Divadlo Broadway", "short": "Broadway", "city": "Praha", "web": "https://www.divadlo-broadway.cz", "ticketportal": True},
     # Prodávají přes GoOut místo Colossea; "goout" je ID pořadatele, "venues" jeho místa patřící divadlu.
@@ -95,7 +106,7 @@ DEFAULT_THEATRE = "mdb"  # předvybrané divadlo ve filtru
 # map_every_run: číslo z webu se s mapou sálu rozchází (MDB), platí mapa a načítá se při každém běhu.
 # Ostatním (NdB, JD) mapu sálu obnovujeme podle stáří.
 NDB_REFRESH = timedelta(hours=6)
-NDB_REFRESH_PER_RUN = 90
+NDB_REFRESH_PER_RUN = 150
 MAX_FAILS = 5  # po tolika neúspěších v řadě se divadlo do konce běhu vynechá (nejspíš změnilo prodejní systém)
 
 
@@ -653,6 +664,178 @@ GOOUT = "https://goout.net/services"
 GOOUT_GENRES = {"play": "Činohra", "concerts": "Koncert", "for_children": "Pro děti"}
 
 
+# --- Národní divadlo Praha: celá zveřejněná část sezóny na jedné stránce ---
+
+ND_GENRES = ["Činohra", "Opera", "Balet", "Laterna magika", "Koncert"]  # „Muzikálový thriller - Opera“ → Opera
+
+
+def fetch_nd():
+    page = opener().open(f'{THEATRES["nd"]["web"]}/cs/program', timeout=60).read().decode("utf-8", "replace")
+    events = {}
+    for block in page.split("ProgrammeItems__ProgrammeItemWrapper")[1:]:
+        e = parse_nd_block(block)
+        if e:
+            events[e["cid"] or (e["title"], e["start"])] = e
+    return list(events.values())
+
+
+def parse_nd_block(b):
+    when = re.search(r'itemProp="startDate" content="(\d{4}-\d\d-\d\dT\d\d:\d\d)', b)
+    title = re.search(r'itemProp="name">(.*?)</span>', b, re.S)
+    state = re.search(r'__StateLabel-[^>]*>(.*?)</span>', b, re.S)
+    if not when or not title or not state:
+        return None
+    state = text(state.group(1))
+    cid = re.search(r'name="eventid" value="(\d+)"', b)
+    tags = [text(x) for x in re.findall(r'class="Tag__[^>]*>(.*?)</div>', b, re.S)]
+    if state == "Zrušeno" or "Zadáno" in tags:
+        return None
+    sold_out, waiting = state == "Vyprodáno", state == "Prodej nezahájen"
+    if not cid and not sold_out and not waiting:
+        return None
+    # „Posledních 12 vstupenek“, „Poslední 2 vstupenky“, „Poslední vstupenka“; jinak web počet neuvádí.
+    left = re.match(r"Posledn(?:í|ích)(?: (\d+))? vstup", state)
+    url = re.search(r'href="(/cs/predstaveni/[^"]+)"', b)
+    stage = re.search(r'__Place-[^>]*>(.*?)</span>', b, re.S)
+    genre = re.search(r'__CategoryLabel-[^>]*>(.*?)</span>', b, re.S)
+    genre = text(genre.group(1)) if genre else ""
+    return {
+        "theatre": "nd", "cid": cid.group(1) if cid else None, "start": f"{when.group(1)}:00", "title": text(title.group(1)),
+        "url": urllib.parse.urljoin(THEATRES["nd"]["web"], html.unescape(url.group(1))) if url else THEATRES["nd"]["web"],
+        "stage": text(stage.group(1)) if stage else "", "genre": next((g for g in ND_GENRES if g in genre), genre),
+        "sale": None, "cap": 0 if sold_out else (int(left.group(1) or 1) if left else None),
+        "note": "vyprodáno" if sold_out else (None if cid else "prodej zatím nezačal"),
+    }
+
+
+# --- Východočeské divadlo Pardubice: stránka na každý měsíc, v ní oddíly podle scén ---
+
+def fetch_vcd():
+    web = f'{THEATRES["vcd"]["web"]}/program/'
+    o = opener()
+    first = o.open(web, timeout=60).read().decode("utf-8", "replace")
+    months = list(dict.fromkeys(re.findall(r'<li data-value="(\d+)" data-year="(\d{4})"', first)))
+    if not months:
+        raise RuntimeError("na stránce programu chybí výběr měsíců")
+    events = {}
+    for m, y in months:
+        url = f"{web}?month={int(m)}&year={y}"
+        page = o.open(url, timeout=60).read().decode("utf-8", "replace")
+        for section in re.split(r"<h2", page)[1:]:
+            stage = text(re.match(r"[^>]*>(.*?)</h2>", section, re.S).group(1)).split(" – ", 1)[-1]  # „Leden – Městské divadlo“
+            if stage == "Zájezd":
+                continue
+            for block in re.split(r'<!-- \d+ -->\s*<div class="tr">', section)[1:]:
+                e = parse_vcd_block(block, y, int(m), stage, url)
+                if e:
+                    events[e["cid"] or (e["title"], e["start"])] = e
+        time.sleep(1)
+    return list(events.values())
+
+
+def parse_vcd_block(b, year, month, stage, url):
+    day = re.search(r'class="td two">\s*<span>(\d{1,2})\.</span>', b)
+    hhmm = re.search(r"</div>\s*(\d{1,2}):(\d\d)\s*</div>", b)
+    title = re.search(r"<h3[^>]*>(.*?)</h3>", b, re.S)
+    cid = re.search(r'name="eventid" value="(\d+)"', b)
+    if not day or not hhmm or not title or not cid:
+        return None  # školní a zadaná představení („Rezervovat“), akce bez vstupenek
+    # „zbývá 27 kusů“, u vyprodaných a před prodejem „zbyva: 0, k prodeji v colosseu od 2026-12-01T10:00:00+01:00, …“
+    left = re.search(r'title="zb[ýy]v[áa]:? (\d+)', b)
+    sale = re.search(r"colosseu od (\d{4}-\d\d-\d\dT\d\d:\d\d)", b)
+    sale = f"{sale.group(1)}:00" if sale and sale.group(1) > datetime.now().isoformat() else None
+    sold_out = "VYPRODÁNO" in b and not sale
+    return {
+        "theatre": "vcd", "cid": cid.group(1),
+        "start": f"{year}-{month:02}-{int(day.group(1)):02}T{int(hhmm.group(1)):02}:{hhmm.group(2)}:00",
+        "title": text(title.group(1)).split(" / ", 1)[-1],  # „S. Mrożek / TANGO“
+        "url": url, "stage": stage, "genre": "", "sale": sale,
+        "cap": 0 if sold_out else (int(left.group(1)) if left and not sale else None),
+        "note": "vyprodáno" if sold_out else None,
+    }
+
+
+# --- Divadlo F. X. Šaldy Liberec: stránka na měsíc s odkazem na další, dva sloupce podle budov ---
+
+def fetch_dfxs():
+    url, seen, events = f'{THEATRES["dfxs"]["web"]}/program', set(), {}
+    o = opener()
+    while url and url not in seen and len(seen) < 18:
+        seen.add(url)
+        page = o.open(url, timeout=60).read().decode("utf-8", "replace")
+        main_stage, _, small_stage = page.partition('<a name="MD"')
+        for stage, part in (("Šaldovo divadlo", main_stage), ("Malé divadlo", small_stage)):
+            for block in part.split('<div class="program-item"')[1:]:
+                e = parse_dfxs_block(block, stage)
+                if e:
+                    events[e["cid"] or (e["title"], e["start"])] = e
+        following = [u for u in re.findall(r'class="tlacitko-upoutavka-cerne" href="([^"]*/program/r/\d\d-\d\d--)"', page) if u not in seen]
+        url = max(following, default=None)  # …/program/r/27-02--
+        time.sleep(1)
+    return list(events.values())
+
+
+def parse_dfxs_block(b, stage):
+    when = re.search(r">(\d{1,2})\.(\d{1,2})\.</div>", b)
+    hhmm = re.search(r">(\d{1,2}):(\d\d)</div>", b)
+    title = re.search(r'<a style="[^"]*" href="([^"]+/detail-predstaveni/[^"]+)">(.*?)</a>', b, re.S)
+    if not when or not hhmm or not title:
+        return None
+    cid = re.search(r'name="eventid" value="(\d+)"', b)
+    sold_out = not cid and "VYPRODÁNO" in b and "Zadáno" not in b
+    if not cid and not sold_out:
+        return None  # zadaná a zrušená představení
+    d, mo = (int(x) for x in when.groups())
+    today = date.today()
+    genre = re.search(r'background: #\w+; color: #ffffff;">(.*?)</div>', b, re.S)
+    genre = text(genre.group(1)) if genre else ""
+    return {
+        "theatre": "dfxs", "cid": cid.group(1) if cid else None,
+        "start": f"{today.year + (mo < today.month)}-{mo:02}-{d:02}T{int(hhmm.group(1)):02}:{hhmm.group(2)}:00",
+        "title": text(title.group(2)), "url": title.group(1), "stage": stage,
+        "genre": genre if genre in GENRE_ORDER else "", "sale": None,
+        "cap": 0 if sold_out else None, "note": "vyprodáno" if sold_out else None,
+    }
+
+
+# --- Horácké divadlo Jihlava: všechny zveřejněné měsíce na jedné stránce ---
+
+def fetch_hdj():
+    page = opener().open(f'{THEATRES["hdj"]["web"]}/program', timeout=60).read().decode("utf-8", "replace")
+    years = {int(m): y for y, m in re.findall(r'data-href="/program/(\d{4})-(\d\d)"', page)}  # u data rok není
+    events = {}
+    for block in page.split('<div class="c-ticket-table__row')[1:]:
+        e = parse_hdj_block(block, years)
+        if e:
+            events[e["cid"] or (e["title"], e["start"])] = e
+    return list(events.values())
+
+
+def parse_hdj_block(b, years):
+    when = re.search(r'c-ticket-table__date">(\d{1,2})/(\d{1,2})<', b)
+    hhmm = re.search(r'c-ticket-table__time">(\d{1,2}):(\d\d)<', b)
+    title = re.search(r'<(?:a|span|strong) class="c-ticket-table__title[^>]*>(.*?)</', b, re.S)
+    if not when or not hhmm or not title or int(when.group(2)) not in years:
+        return None
+    cid = re.search(r"vstupenky\.hdj\.cz[^\"]*eventid=(\d+)", b)
+    sold_out = not cid and "Vyprodáno" in b[b.find("item--button"):]
+    if not cid and not sold_out or "smazáno" in title.group(1):  # prodej jinde; „Delete_smazáno_nic“
+        return None
+    url = re.search(r'class="c-ticket-table__title[^"]*" href="([^"]+)"', b)
+    stage = re.search(r'c-ticket-table__venue">(.*?)</span>', b, re.S)
+    ensemble = re.search(r'class="sr-only">soubor[^<]*– ([^<]+)</span>', b)
+    d, mo = (int(x) for x in when.groups())
+    return {
+        "theatre": "hdj", "cid": cid.group(1) if cid else None,
+        "start": f"{years[mo]}-{mo:02}-{d:02}T{int(hhmm.group(1)):02}:{hhmm.group(2)}:00", "title": text(title.group(1)),
+        "url": urllib.parse.urljoin(THEATRES["hdj"]["web"], url.group(1)) if url else f'{THEATRES["hdj"]["web"]}/program',
+        "stage": text(stage.group(1)) if stage else "", "genre": ensemble.group(1).strip().capitalize() if ensemble else "",
+        "sale": None, "cap": 0 if sold_out else None, "note": "vyprodáno" if sold_out else None,
+    }
+
+
+# --- GoOut ---
+
 def fetch_goout(theatre):
     """Představení pořadatele t["goout"]; sdílí-li pořadatele víc divadel, rozliší je t["venues"]."""
     t = THEATRES[theatre]
@@ -771,15 +954,15 @@ def hall_info(theatre, cid, url=None):
     if t.get("webticket"):
         return webticket_hall_info(url)
     server, base = t["server"], f'{t["server"]}/{t["prefix"]}/standard/Hall'
-    o = opener()
-    o.open(f"{server}/hall", urllib.parse.urlencode({**t["form"], "eventid": cid}).encode(), timeout=15).read()
+    o, timeout = opener(), t.get("timeout", 15)
+    o.open(f"{server}/hall", urllib.parse.urlencode({**t["form"], "eventid": cid}).encode(), timeout=timeout).read()
     if not url:
-        path = o.open(f"{base}/PrepareDetail", timeout=15).read().decode().strip()
+        path = o.open(f"{base}/PrepareDetail", timeout=timeout).read().decode().strip()
         if not path.startswith(f'/{t["prefix"]}/'):
             return None, None
         url = server + path
     # Stránku sálu je potřeba načíst i kvůli ShowSeats – bez ní vrátí prázdnou mapu.
-    page = o.open(url, timeout=15).read().decode("utf-8", "replace")
+    page = o.open(url, timeout=timeout).read().decode("utf-8", "replace")
     # Legenda: <input type="hidden" id='PriceCategory_Price_N' value="980" />
     ckt_price = dict(re.findall(r"PriceCategory_Price_(\d+)' value=\"(\d+)\"", page))
     section = re.search(r'id="HallSectionId" name="sectionid" value="([-0-9]+)"', page)
@@ -787,7 +970,7 @@ def hall_info(theatre, cid, url=None):
     q = urllib.parse.urlencode({"eventid": cid, "sectionid": section.group(1) if section else "-2147483648",
                                 "currencyid": currency.group(1) if currency else 1,
                                 "x": 0, "y": 0, "containerWidth": 1200, "ignoreMe": 1})
-    seats = o.open(f"{base}/ShowSeats?{q}", timeout=15).read().decode("utf-8", "replace")
+    seats = o.open(f"{base}/ShowSeats?{q}", timeout=timeout).read().decode("utf-8", "replace")
     # Místo: class='position-absolute is_seat ckt_N cktIdx_M free|restricted|occupied'
     cats = {}
     for ckt, state in re.findall(r"class='[^']*is_seat ckt_(\d+)([^']*)'", seats):
@@ -1088,8 +1271,8 @@ a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí 
 <p class="note">„Vstupenky“ otevře novou záložku s aktuální mapou sálu v prodejním systému divadla (nejdřív v ní na okamžik otevře představení, pak hned přejde na sál).
 Pokud zůstane na hlášce „Na tuto akci není možné provádět rezervace“, klikni na „Vstupenky“ znovu.
 Před začátkem předprodeje jsou místa vidět, ale nejdou vybrat.
-U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u SDO přímo představení v prodeji, u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye přímo mapu sálu na Ticketportalu, u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
-„Volno“ u SD UH a HDK je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB a Kalichu součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT a Kalichu má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí. U Broadwaye nejsou volná místa ani ceny dostupné.
+U DJKT otevře přímo představení v prodeji Plzeňské vstupenky (u představení, jejichž předprodej ještě nezačal, odkaz web divadla zatím nemá), u SDO a DFXŠ přímo představení v prodeji, u MDO a Kalichu stránku představení s prodejem na webu divadla, u Broadwaye přímo mapu sálu na Ticketportalu, u DBP, Husy na provázku a HaDivadla přímo prodej na GoOut.
+„Volno“ u SD UH, HDK a VČD je počet volných míst, jak ho uvádí web divadla, u MDB a DBP součet volných míst z mapy sálu (obnovuje se při každé aktualizaci stránky), u NdB, JD, DJKT, NDM, Hybernie, MDO, SDO, DLB, Kalichu, ND, DFXŠ a HDJ součet volných míst z mapy sálu (obnovuje se postupně, nejdřív po 6 hodinách; u DJKT, Kalichu a ND má přednost počet zbývajících vstupenek z webu). MDO a Kalich neuvádějí, kolik míst má cenová kategorie celkem, proto jen volná místa. Husa na provázku a HaDivadlo nemají místenky, GoOut u nich počet volných míst neuvádí; bez místenek jsou i některé akce HDJ. U Broadwaye nejsou volná místa ani ceny dostupné.
 Ceny jsou základní ceny cenových kategorií, ve kterých jsou ještě volná místa; po rozkliknutí rozpad po kategoriích.</p>
 </main>
 <script>
@@ -1238,6 +1421,7 @@ def main():
     fetchers = [("mdb", fetch_mdb), ("ndb", fetch_ndb_or_file), ("sd", fetch_sd), ("jd", fetch_jd),
                 ("hdk", fetch_hdk), ("djkt", fetch_djkt), ("ndm", fetch_ndm), ("hybernia", fetch_hybernia),
                 ("mdo", fetch_mdo), ("sdo", fetch_sdo), ("dlb", fetch_dlb), ("kalich", fetch_kalich),
+                ("nd", fetch_nd), ("vcd", fetch_vcd), ("dfxs", fetch_dfxs), ("hdj", fetch_hdj),
                 ("broadway", fetch_broadway)]
     fetchers += [(k, lambda k=k: fetch_goout(k)) for k, t in THEATRES.items() if "goout" in t]
     for theatre, fetch in fetchers:
