@@ -57,6 +57,8 @@ na webech divadel, GoOut a Ticketportalu.
 - Divadlo Broadway: tituly z `https://www.divadlo-broadway.cz/api/plays`, termíny ze stránek titulů na Ticketportalu
   (`preOrderLink`, `itemprop="startDate"`). Data o místech Ticketportal na přímý dotaz odmítá (`Unauthorized`),
   proto volná místa a ceny chybí. Tlačítko vede na stránku titulu s `?idp=<ID termínu>`, která otevře rovnou mapu sálu. Bez tlačítka „Koupit“ je termín vyprodaný nebo zrušený (podle vysvětlivky).
+- Filtr měst: město je u divadla v `THEATRES` (`city`), scény mimo domovské město (JD: Český Krumlov, Hluboká,
+  Třeboň, Blatná, Praha) se poznají podle názvu scény v `STAGE_CITIES`.
 - Nenačtené sály DLB a Kalichu se doplňují nejvýš po 60 za běh (`new_per_run`).
 - Když se divadlu po sobě nenačte 5 sálů, zbytek se v daném běhu vynechá a do logu se napíše upozornění.
 - Scénu u NDM a Hybernie program neuvádí, bere se z hlavičky mapy sálu (`hall-title-venue`) a ukládá

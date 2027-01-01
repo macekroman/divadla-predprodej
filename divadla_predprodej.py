@@ -30,6 +30,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -44,44 +45,49 @@ PROGRAMS = Path(__file__).with_name("programs.json")  # poslední úspěšně na
 
 # Pole "form" odpovídají formuláři, který posílá tlačítko „Koupit vstupenky“ na webu divadla.
 THEATRES = {
-    "mdb": {"name": "Městské divadlo Brno", "short": "MDB", "web": "https://www.mdb.cz",
+    "mdb": {"name": "Městské divadlo Brno", "short": "MDB", "city": "Brno", "web": "https://www.mdb.cz",
             "server": "https://server.mdb.cz", "prefix": "mdb", "map_every_run": True,
             "form": {"mrsid": 1, "language": "cs", "currency": "CZK"}},
-    "ndb": {"name": "Národní divadlo Brno", "short": "NdB", "web": "https://www.ndbrno.cz",
+    "ndb": {"name": "Národní divadlo Brno", "short": "NdB", "city": "Brno", "web": "https://www.ndbrno.cz",
             "server": "https://online.colosseum.eu", "prefix": "ndbrno",
             "form": {"mrsid": 83, "language": "cs-CZ"}},
-    "sd": {"name": "Slovácké divadlo", "short": "SD UH", "web": "https://www.slovackedivadlo.cz",
+    "sd": {"name": "Slovácké divadlo", "short": "SD UH", "city": "Uherské Hradiště", "web": "https://www.slovackedivadlo.cz",
            "server": "https://evstupenky.slovackedivadlo.cz", "prefix": "divadlo", "cap_on_web": True,
            "form": {"mrsid": 1, "language": "cs-CZ", "currency": "CZK"}},
-    "jd": {"name": "Jihočeské divadlo", "short": "JD", "web": "https://www.jihoceskedivadlo.cz",
+    "jd": {"name": "Jihočeské divadlo", "short": "JD", "city": "České Budějovice", "web": "https://www.jihoceskedivadlo.cz",
            "server": "https://vstupenky.cbsystem.cz", "prefix": "jihoceske-divadlo",
            "form": {"mrsid": 411, "language": "cs-CZ"}},
-    "hdk": {"name": "Hudební divadlo Karlín", "short": "HDK", "web": "https://www.hdk.cz",
+    "hdk": {"name": "Hudební divadlo Karlín", "short": "HDK", "city": "Praha", "web": "https://www.hdk.cz",
             "server": "https://vstupenky.hdk.cz", "prefix": "hudebnidivadlokarlin", "cap_on_web": True,
             "form": {"mrsid": 256, "language": "cs-CZ"}},
     # Novější Colosseum (Plzeňská vstupenka, od prosince 2026 i Opava): představení má stálou adresu Hall/Event, mapa sálu z Hall/GetHall (viz websale_hall_info).
-    "djkt": {"name": "Divadlo J. K. Tyla", "short": "DJKT", "web": "https://www.djkt.eu",
+    "djkt": {"name": "Divadlo J. K. Tyla", "short": "DJKT", "city": "Plzeň", "web": "https://www.djkt.eu",
              "websale": "https://rezervace.plzenskavstupenka.cz", "mrsid": 6},
-    "ndm": {"name": "Národní divadlo moravskoslezské", "short": "NDM", "web": "https://www.ndm.cz",
+    "ndm": {"name": "Národní divadlo moravskoslezské", "short": "NDM", "city": "Ostrava", "web": "https://www.ndm.cz",
             "server": "https://prodej.ndm.cz", "prefix": "ndm", "form": {"mrsid": 114, "language": "cs-CZ"}},
-    "hybernia": {"name": "Divadlo Hybernia", "short": "Hybernia", "web": "https://www.hybernia.eu",
+    "hybernia": {"name": "Divadlo Hybernia", "short": "Hybernia", "city": "Praha", "web": "https://www.hybernia.eu",
                  "server": "https://booking.hybernia.eu", "prefix": "hybernia", "form": {"mrsid": 294, "language": "cs-CZ"}},
     # Webticket: prodej je ve stránce představení na webu divadla, místa z JSONP dat Webticketu (viz webticket_hall_info).
-    "mdo": {"name": "Moravské divadlo Olomouc", "short": "MDO", "web": "https://moravskedivadlo.cz", "webticket": True},
-    "sdo": {"name": "Slezské divadlo Opava", "short": "SDO", "web": "https://www.slezskedivadlo.cz",
+    "mdo": {"name": "Moravské divadlo Olomouc", "short": "MDO", "city": "Olomouc", "web": "https://moravskedivadlo.cz", "webticket": True},
+    "sdo": {"name": "Slezské divadlo Opava", "short": "SDO", "city": "Opava", "web": "https://www.slezskedivadlo.cz",
             "websale": "https://divadlo-opava.colosseum.eu", "mrsid": 1},
-    "dlb": {"name": "Divadlo Lucie Bílé", "short": "DLB", "web": "https://www.divadloluciebile.cz", "new_per_run": 60,
+    "dlb": {"name": "Divadlo Lucie Bílé", "short": "DLB", "city": "Praha", "web": "https://www.divadloluciebile.cz", "new_per_run": 60,
             "server": "https://online.colosseum.eu", "prefix": "dlb", "form": {"mrsid": 243, "language": "cs-CZ"}},
-    "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "web": "https://www.divadlokalich.cz", "webticket": True,
+    "kalich": {"name": "Divadlo Kalich", "short": "Kalich", "city": "Praha", "web": "https://www.divadlokalich.cz", "webticket": True,
                "cap_on_web": True, "new_per_run": 60},
     # Ticketportal: volná místa ani ceny nejsou dostupné, jen termíny a odkaz na mapu sálu (?idp=…).
-    "broadway": {"name": "Divadlo Broadway", "short": "Broadway", "web": "https://www.divadlo-broadway.cz", "ticketportal": True},
+    "broadway": {"name": "Divadlo Broadway", "short": "Broadway", "city": "Praha", "web": "https://www.divadlo-broadway.cz", "ticketportal": True},
     # Prodávají přes GoOut místo Colossea; "goout" je ID pořadatele, "venues" jeho místa patřící divadlu.
-    "dbp": {"name": "Divadlo Bolka Polívky", "short": "DBP", "web": "https://divadlobolkapolivky.cz", "goout": 164},
-    "husa": {"name": "Divadlo Husa na provázku", "short": "Husa", "web": "https://www.provazek.cz", "goout": 121,
+    "dbp": {"name": "Divadlo Bolka Polívky", "short": "DBP", "city": "Brno", "web": "https://divadlobolkapolivky.cz", "goout": 164},
+    "husa": {"name": "Divadlo Husa na provázku", "short": "Husa", "city": "Brno", "web": "https://www.provazek.cz", "goout": 121,
              "venues": {"Divadlo Husa na provázku"}},
-    "hadivadlo": {"name": "HaDivadlo", "short": "HaDivadlo", "web": "https://www.hadivadlo.cz", "goout": 121,
+    "hadivadlo": {"name": "HaDivadlo", "short": "HaDivadlo", "city": "Brno", "web": "https://www.hadivadlo.cz", "goout": 121,
                   "venues": {"HaDivadlo"}},
+}
+# Scény mimo domovské město divadla: část názvu scény → město (viz city).
+STAGE_CITIES = {
+    "jd": {"Otáčivé hlediště": "Český Krumlov", "Český Krumlov": "Český Krumlov", "Hluboká": "Hluboká nad Vltavou",
+           "Třeboň": "Třeboň", "Blatná": "Blatná", "Praha": "Praha"},
 }
 DEFAULT_THEATRE = "mdb"  # předvybrané divadlo ve filtru
 # cap_on_web: počet volných míst uvádí web divadla, mapu sálu stačí načíst při jeho změně (bez čísla podle stáří).
@@ -919,12 +925,18 @@ def free_count(e, info):
     return sum(f for _, f in cats.values()) if cats else e["cap"]
 
 
+def city(e):
+    """Město představení: podle scény, jinak domovské město divadla."""
+    return next((c for part, c in STAGE_CITIES.get(e["theatre"], {}).items() if part in e["stage"]),
+                THEATRES[e["theatre"]]["city"])
+
+
 def select(group, all_label, options, default=""):
     """Rozbalovací filtr; options jsou dvojice (hodnota, popisek), nebo (skupina, [dvojice]) pro <optgroup>."""
     def opts(items):
         return "".join(f'<option value="{html.escape(v)}"{" selected" if v == default else ""}>{html.escape(label)}</option>'
                        for v, label in items)
-    body = "".join(f'<optgroup label="{html.escape(o[0])}" data-theatre="{html.escape(o[2])}">{opts(o[1])}</optgroup>'
+    body = "".join(f'<optgroup label="{html.escape(o[0])}">{opts(o[1])}</optgroup>'
                    if isinstance(o[1], list) else opts([o]) for o in options)
     return f'<select data-filter="{group}" onchange="filter()"><option value="">{all_label}</option>{body}</select>'
 
@@ -936,11 +948,12 @@ def render(events, urls, seats, months, stale=None):
                          for k, ts in (stale or {}).items())
     theatres = [(k, t["name"]) for k, t in THEATRES.items() if any(e["theatre"] == k for e in events)]
     # Scény seskupené podle divadla; hodnota nese i divadlo („mdb|Hudební scéna“), aby se nepletly.
-    stages = [(name, [(f"{k}|{st}", st) for st in sorted({e["stage"] for e in events if e["theatre"] == k} - {""})], k)
+    stages = [(name, [(f"{k}|{st}", st) for st in sorted({e["stage"] for e in events if e["theatre"] == k} - {""})])
               for k, name in theatres]
     stages = [s for s in stages if s[1]]  # divadla bez scén (SDO) ve výběru vynechat
     genres = sorted({e["genre"] for e in events} - {""},
                     key=lambda g: (GENRE_ORDER.index(g) if g in GENRE_ORDER else 99, g))
+    cities = sorted({city(e) for e in events}, key=lambda c: unicodedata.normalize("NFD", c))  # Č u C, ne až za Z
     trs = []
     for e in events:
         dt = datetime.fromisoformat(e["start"])
@@ -968,7 +981,7 @@ def render(events, urls, seats, months, stale=None):
             free_cls = "zero" if cap == 0 else ("low" if cap < 20 else "ok")
             free_html = f'<span class="free {free_cls}">{cap}</span>'
         meta = " · ".join(x for x in (t["short"], html.escape(e["genre"]), stage) if x)
-        trs.append(f"""<tr data-title="{title.lower()}" data-month="{dt:%Y-%m}" data-theatre="{e['theatre']}" data-genre="{html.escape(e['genre'])}" data-stage="{e['theatre']}|{stage}" data-start="{e['start']}" data-free="{cap if cap is not None else -1}">
+        trs.append(f"""<tr data-title="{title.lower()}" data-month="{dt:%Y-%m}" data-city="{city(e)}" data-theatre="{e['theatre']}" data-genre="{html.escape(e['genre'])}" data-stage="{e['theatre']}|{stage}" data-start="{e['start']}" data-free="{cap if cap is not None else -1}">
   <td class="date"><b>{dt.day}. {dt.month}.</b> {WEEKDAYS[dt.weekday()]}<br><span class="muted">{dt:%H:%M}</span></td>
   <td><a class="detail" href="{html.escape(e['url'])}" target="_blank" rel="noopener" title="Popis představení na webu divadla">{title}<span class="ext" aria-hidden="true">↗</span></a><br><span class="muted">{meta}</span></td>
   <td class="num">{free_html}</td>
@@ -1028,7 +1041,6 @@ details .cats {{ margin-top:4px; font-size:13px; line-height:1.5 }}
   #months button {{ padding:7px 4px; }}
   .tabs .long {{ display:none }} .tabs .short {{ display:inline }}
   .selects {{ display:grid; grid-template-columns:1fr 1fr; }}
-  .selects select:first-child {{ grid-column:1 / -1; }}
   .selects select {{ width:100%; min-width:0; }}
   .filters {{ display:grid; gap:8px; }}
   input[type=search] {{ max-width:none; }}
@@ -1052,6 +1064,7 @@ a u představení, jejichž předprodej ještě nezačal, se mapa sálu nemusí 
 <div class="bar">
   <div class="tabs" id="months">{"".join(month_button(m) for m in months)}<button data-month="all">Vše</button></div>
   <div class="selects">
+    {select("city", "Všechna města", [(c, c) for c in cities])}
     {select("theatre", "Všechna divadla", theatres, default=DEFAULT_THEATRE)}
     {select("genre", "Všechny žánry", [(g, g) for g in genres])}
     {select("stage", "Všechny scény", stages)}
@@ -1133,12 +1146,20 @@ function filter() {{
   document.getElementById('empty').hidden = shown > 0;
 }}
 for (const b of monthTabs) b.onclick = () => setMonth(b.dataset.month);
-// Po výběru divadla nabízet jen jeho scény.
-const theatreSelect = document.querySelector('[data-filter=theatre]');
-theatreSelect.addEventListener('change', () => {{
-  const theatre = theatreSelect.value, stage = document.querySelector('[data-filter=stage]');
-  for (const g of stage.querySelectorAll('optgroup')) g.hidden = g.disabled = !!theatre && g.dataset.theatre !== theatre;
-  if (stage.value && theatre && !stage.value.startsWith(theatre + '|')) {{ stage.value = ''; filter(); }}
+// Po výběru města nabízet jen jeho divadla, po výběru divadla jen jeho scény (ve zvoleném městě).
+const [citySelect, theatreSelect, stageSelect] = ['city', 'theatre', 'stage'].map(k => document.querySelector(`[data-filter=${{k}}]`));
+function offer(select, key) {{
+  const rows = [...document.querySelectorAll('tbody tr')].filter(tr => (!citySelect.value || tr.dataset.city === citySelect.value)
+    && (key === 'theatre' || !theatreSelect.value || tr.dataset.theatre === theatreSelect.value));
+  const values = new Set(rows.map(tr => tr.dataset[key]));
+  for (const o of select.options) o.hidden = o.disabled = !!o.value && !values.has(o.value);
+  for (const g of select.querySelectorAll('optgroup')) g.hidden = [...g.children].every(o => o.hidden);
+  if (select.value && !values.has(select.value)) select.value = '';
+}}
+theatreSelect.addEventListener('change', () => {{ offer(stageSelect, 'stage'); filter(); }});
+citySelect.addEventListener('change', () => {{
+  theatreSelect.value = '';  // jinak by po výběru města zůstalo jen předvybrané divadlo
+  offer(theatreSelect, 'theatre'); offer(stageSelect, 'stage'); filter();
 }});
 const THEMES = {{auto: 'Motiv: auto', light: 'Motiv: světlý', dark: 'Motiv: tmavý'}};
 function applyTheme(t) {{
@@ -1155,7 +1176,7 @@ function cycleTheme() {{
 let savedTheme = 'auto';
 try {{ savedTheme = localStorage.getItem('theme') || 'auto'; }} catch (e) {{}}
 applyTheme(THEMES[savedTheme] ? savedTheme : 'auto');
-theatreSelect.dispatchEvent(new Event('change'));  // skrýt scény ostatních divadel i pro výchozí volbu
+offer(theatreSelect, 'theatre'); offer(stageSelect, 'stage');  // skrýt scény ostatních divadel i pro výchozí volbu
 window.onhashchange = () => setMonth(location.hash.slice(1));
 setMonth(location.hash.slice(1));
 </script></body></html>"""
